@@ -23,7 +23,7 @@ _DB_DIR = os.path.expandvars(r"%LocalAppData%\Microsoft\Windows\Notifications")
 _FT_UNIX_OFFSET = 11644473600        # 1601-01-01 → 1970-01-01 的秒差
 
 TOAST_APP_ID = "Kryon.Automations"
-TOAST_APP_NAME = "Kryon的自动化"
+TOAST_APP_NAME = "丰富的自动化"
 
 _last_arrival = None                 # 已见过的最大 ArrivalTime（FILETIME），用于「新通知」基线
 _avail = None                        # 通知库是否可读（None=未知）

@@ -16,7 +16,7 @@ import ClassWidgets.Plugins
 PluginPage {
     id: page
     pluginId: "com.kryon.automations"
-    title: "Kryon的自动化"
+    title: "丰富的自动化"
 
     // 页头只留工具按钮：「随机点名联动 / 系统通知」两个开关已收进
     // 主界面的「扩展功能」折叠列表（见下方 SettingsLayout）。
@@ -109,7 +109,8 @@ PluginPage {
 
     readonly property var actTypes: {
         var a = ["run", "notify", "wait", "broadcast", "set_flag",
-            "set_config", "lock", "restart", "open_settings", "set_theme", "power", "volume", "media", "app",
+            "set_config", "lock", "restart", "open_settings", "open_url", "set_default_app",
+            "set_theme", "power", "volume", "media", "app",
             "countdown"]
         if (page.sysNotifyExt) a = a.concat(["sys_notify"])
         if (page.rollcallExt) a = a.concat(["rollcall_roll", "rollcall_set", "rollcall_close"])
@@ -120,8 +121,8 @@ PluginPage {
     }
     readonly property var actLabels: {
         var a = ["运行命令/程序", "自动化提醒", "等待", "广播信号", "设标志",
-            "设置配置项", "锁定配置项", "重启主程序", "打开系统设置页",
-            "切换深/浅色主题", "电源", "音量", "媒体控制", "应用管理", "倒计时提醒"]
+            "设置配置项", "锁定配置项", "重启主程序", "打开系统设置页", "打开网页",
+            "设置默认打开方式", "切换深/浅色主题", "电源", "音量", "媒体控制", "应用管理", "倒计时提醒"]
         if (page.sysNotifyExt) a = a.concat(["发系统通知"])
         if (page.rollcallExt) a = a.concat(["触发随机点名", "设置随机点名", "关闭点名窗口"])
         a = a.concat(["课程展示模式"])
@@ -753,6 +754,12 @@ PluginPage {
             case "set_config": return page.keyLabelOf(t.p1)
             case "lock": return page.keyLabelOf(t.p1) + (t.p2 === "unlock" ? "（解锁）" : "（锁定）")
             case "open_settings": return page.settingsPageLabels[Math.max(0, page.settingsPages.indexOf(t.p1))]
+            case "open_url": return t.p1 || ""
+            case "set_default_app": {
+                var p = String(t.p2 || "")
+                var k = p.lastIndexOf("\\")
+                return (t.p1 || "") + (p ? (" → " + p.substring(k + 1)) : "")
+            }
             case "set_theme": return page.themeModeLabels[Math.max(0, page.themeModes.indexOf(t.p1))]
                 + " · " + page.themeScopeLabels[Math.max(0, page.themeScopes.indexOf(t.p2))]
             case "power": return "电源：" + page.powerLabels[Math.max(0, page.powerModes.indexOf(t.p1))]
@@ -982,6 +989,8 @@ PluginPage {
             case "lock": return actLockComp
             case "app": return actAppComp
             case "open_settings": return actOpenSettingsComp
+            case "open_url": return actOpenUrlComp
+            case "set_default_app": return actSetDefaultAppComp
             case "set_theme": return actSetThemeComp
             case "power": return actPowerComp
             case "volume": return actVolumeComp
@@ -3050,6 +3059,112 @@ PluginPage {
                 Layout.fillWidth: true
                 placeholderText: "或手输页 id（如 colors / display / bluetooth）"
                 onTextEdited: if (it) it.p1 = text
+            }
+        }
+    }
+
+    Component {
+        id: actOpenUrlComp
+        ColumnLayout {
+            spacing: 6
+            property var it: null
+
+            function load(item) {
+                it = item
+                urlF.text = item.p1 || ""
+                browF.text = item.p2 || ""
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextField {
+                    id: urlF
+                    Layout.fillWidth: true
+                    placeholderText: "网址（没写 https:// 会自动补上）"
+                    onTextEdited: if (it) it.p1 = text
+                }
+                Button {
+                    text: "打开测试"
+                    onClicked: if (backend) backend.launchApp(urlF.text, "", "")
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextField {
+                    id: browF
+                    Layout.fillWidth: true
+                    placeholderText: "浏览器路径（留空 = 系统默认浏览器）"
+                    onTextEdited: if (it) it.p2 = text
+                }
+                Button {
+                    text: "浏览…"
+                    onClicked: {
+                        var p = backend ? backend.pickExeFile() : ""
+                        if (!p) return
+                        browF.text = p
+                        if (it) it.p2 = p
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: actSetDefaultAppComp
+        ColumnLayout {
+            spacing: 6
+            property var it: null
+
+            function load(item) {
+                it = item
+                extF.text = item.p1 || ""
+                exeF.text = item.p2 || ""
+                openSettings.checked = (String(item.p3 || "") === "1")
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextField {
+                    id: extF
+                    Layout.preferredWidth: 140
+                    placeholderText: "扩展名，如 .txt"
+                    onTextEdited: if (it) it.p1 = text
+                }
+                TextField {
+                    id: exeF
+                    Layout.fillWidth: true
+                    placeholderText: "打开这种文件的程序（.exe）"
+                    onTextEdited: if (it) it.p2 = text
+                }
+                Button {
+                    text: "浏览…"
+                    onClicked: {
+                        var p = backend ? backend.pickExeFile() : ""
+                        if (!p) return
+                        exeF.text = p
+                        if (it) it.p2 = p
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                PillButton {
+                    id: openSettings
+                    text: "失败时打开「默认应用」设置页"
+                    onClicked: if (it) it.p3 = (checked ? "1" : "0")
+                }
+                Item { Layout.fillWidth: true }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.7
+                font.pixelSize: 12
+                text: "把某个扩展名的默认打开方式改成上面的程序。Windows 11 24H2 起部分机器启用了新的默认应用保护（UserChoiceLatest），这类系统上普通程序改不了，日志里会写明原因——可以勾上「失败时打开设置页」手动改。"
             }
         }
     }

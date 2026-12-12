@@ -82,7 +82,7 @@ class Plugin(CW2Plugin):
         try:
             provider = self.api.notification.register_provider(
                 provider_id=getattr(self, "pid", None) or "com.kryon.automations",
-                name="Kryon的自动化 / Automations",
+                name="丰富的自动化 / Automations",
                 icon="icon.png",
                 # 必须为 False：True 会让宿主把每条灵动通知【自动镜像】成一条
                 # 系统通知，用户会看到"灵动通知结束后又响一声另一种样式"的重复打扰。
@@ -136,7 +136,7 @@ class Plugin(CW2Plugin):
         try:
             self.api.ui.register_settings_page(
                 qml_path=str(Path(__file__).parent / "qml" / "settings.qml"),
-                title="Kryon的自动化",
+                title="丰富的自动化",
                 icon="ic_fluent_arrow_autofit_height_20_regular",
             )
             logger.info("[automations] 设置页注册成功")
@@ -323,7 +323,7 @@ class Plugin(CW2Plugin):
             try:
                 import notify
                 notify.send(
-                    "Kryon的自动化",
+                    "丰富的自动化",
                     "检测到旧插件「更好的自动化」仍在启用。请停用或卸载它，否则同一条规则会触发两次；规则已自动迁移，无需重新配置。",
                 )
             except Exception as e:                        # noqa: BLE001

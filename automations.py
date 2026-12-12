@@ -107,6 +107,8 @@ A_LAUNCH = "launch_app"           # 打开应用（已安装应用 / UWP / 指�
 A_CLOSE_APP = "close_app"         # 关闭应用（旧类型，加载时迁移到 app）
 A_APP = "app"                     # 应用管理：p4=open/close，p1=目标
 A_OPEN_SETTINGS = "open_settings" # 打开 Windows 系统设置页（ms-settings:）
+A_OPEN_URL = "open_url"           # 打开网页：p1 网址 p2 浏览器（留空 = 默认浏览器）
+A_SET_DEFAULT_APP = "set_default_app"  # 设置默认打开方式：p1 扩展名 p2 程序路径 p3 失败时打开设置页
 A_SET_THEME = "set_theme"         # 切换 Windows 深/浅色主题（可恢复）
 A_POWER = "power"                 # 电源：关机/重启/注销/睡眠/休眠（p1 模式）
 A_VOLUME = "volume"               # 音量：增大/减小/静音/设为某值（p1 模式 p2 值）
@@ -128,7 +130,8 @@ ROLLCALL_PLUGIN_ID = "com.rollcall"
 LESSONSDISPLAYER_PLUGIN_ID = "com.yersmagit.lessonsdisplayer"
 
 ACTION_TYPES = (A_RUN, A_APP, A_NOTIFY, A_COUNTDOWN, A_WAIT, A_BROADCAST, A_SET_FLAG,
-                A_SET_CONFIG, A_LOCK, A_RESTART, A_OPEN_SETTINGS, A_SET_THEME,
+                A_SET_CONFIG, A_LOCK, A_RESTART, A_OPEN_SETTINGS, A_OPEN_URL,
+                A_SET_DEFAULT_APP, A_SET_THEME,
                 A_POWER, A_VOLUME, A_MEDIA, A_SYS_NOTIFY,
                 A_ROLLCALL_ROLL, A_ROLLCALL_SET, A_ROLLCALL_CLOSE,
                 A_LESSON_MODE, A_SCROLL_TEXT, A_CONFIRM)
@@ -1167,6 +1170,10 @@ class RuleEngine(QObject):
                     self._do_launch(action)
             elif atype == A_OPEN_SETTINGS:
                 self._do_open_settings(action)
+            elif atype == A_OPEN_URL:
+                self._do_open_url(action)
+            elif atype == A_SET_DEFAULT_APP:
+                self._do_set_default_app(action)
             elif atype == A_SET_THEME:
                 self._do_set_theme(action, uid)
             elif atype == A_POWER:
@@ -1258,6 +1265,50 @@ class RuleEngine(QObject):
     def _do_launch(self, a: dict) -> None:
         """打开应用：p1=目标（.lnk / shell:AppsFolder… / .exe / 网址），p2=参数，p3=工作目录。"""
         app_index.launch(str(a.get("p1") or ""), str(a.get("p2") or ""), str(a.get("p3") or ""))
+
+    def _do_open_url(self, a: dict) -> None:
+        """打开网页：p1=网址，p2=浏览器路径（留空 = 系统默认浏览器）。"""
+        url = str(a.get("p1") or "").strip()
+        if not url:
+            return
+        # 没写协议时按 https 补全（用户常直接填 www.xxx.com / 网址）
+        if not re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*:", url):
+            url = "https://" + url
+        browser = str(a.get("p2") or "").strip().strip('"')
+        try:
+            if browser and Path(browser).is_file():
+                subprocess.Popen([browser, url])
+            else:
+                os.startfile(url)          # Windows：用默认浏览器打开
+            logger.info("[automations] 打开网页: {}", url[:200])
+        except Exception as e:             # noqa: BLE001
+            logger.warning("[automations] 打开网页失败({}): {}", url[:120], e)
+
+    def _do_set_default_app(self, a: dict) -> None:
+        """把某个扩展名的默认打开方式改成指定程序（p1 扩展名，p2 程序路径）。
+
+        走 HKCU 的 UserChoice / Classes 映射，不需要管理员权限；
+        系统启用了新的 UserChoiceLatest 保护时普通程序改不了，会记一条警告。
+        """
+        ext = str(a.get("p1") or "").strip()
+        exe = str(a.get("p2") or "").strip()
+        if not ext or not exe:
+            return
+        try:
+            import win_assoc
+            result = win_assoc.set_default_app(ext, exe)
+        except Exception as e:             # noqa: BLE001
+            logger.warning("[automations] 设置默认打开方式失败: {}", e)
+            return
+        if result.get("ok"):
+            logger.info("[automations] 默认打开方式: {} -> {}（{}）", ext, exe, result.get("message"))
+            return
+        logger.warning("[automations] 设置默认打开方式失败（{}）: {}", ext, result.get("message"))
+        if str(a.get("p3") or "") == "1":
+            try:
+                win_assoc.open_default_apps_settings()
+            except Exception as e:         # noqa: BLE001
+                logger.debug("[automations] 打开默认应用设置页失败: {}", e)
 
     def _do_open_settings(self, a: dict) -> None:
         """打开 Windows 系统设置页：p1=页 id（如 colors / display / bluetooth）。"""
