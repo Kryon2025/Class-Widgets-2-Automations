@@ -65,6 +65,42 @@ class QuickRuleBridge(QObject):
             return True
         return False
 
+    @Slot(str, result=bool)
+    def testRule(self, uid: str) -> bool:
+        """测试执行：按 uid 找到规则，忽略触发器与规则集立刻跑一次。"""
+        engine = self._engine()
+        if engine is None or not uid:
+            return False
+        rules = list(engine.get_rules())
+        for index, rule in enumerate(rules):
+            if str(rule.get("uid") or "") != uid:
+                continue
+            try:
+                ok = bool(engine.fire_now(index))
+            except Exception as e:                       # noqa: BLE001
+                logger.warning("[automations] 快捷面板测试执行失败: {}", e)
+                return False
+            try:
+                self._plugin.rulesChanged.emit()
+            except Exception:                            # noqa: BLE001
+                pass
+            logger.info("[automations] 快捷面板：测试执行「{}」({}) -> {}",
+                        rule.get("name") or "", uid, ok)
+            return ok
+        return False
+
+    @Slot(result=bool)
+    def openSettingsPage(self) -> bool:
+        """在快捷管理窗口里直接跳到本插件的设置页。"""
+        fn = getattr(self._plugin, "open_settings_page", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn())
+        except Exception as e:                           # noqa: BLE001
+            logger.warning("[automations] 打开插件设置页失败: {}", e)
+            return False
+
 
 class QuickRuleWindow:
     """用 RinUI 窗口承载 QML（与主程序其它窗口同一套 UI）。"""

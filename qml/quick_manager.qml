@@ -49,13 +49,22 @@ Window {
                 text: qsTr("快捷管理自动化")
                 Layout.fillWidth: true
             }
+            Button {
+                text: qsTr("打开插件设置页")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("打开主程序设置窗口并直接进入本插件的设置页")
+                onClicked: {
+                    if (QuickRuleBridge.openSettingsPage())
+                        root.hide()
+                }
+            }
         }
 
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             opacity: 0.72
-            text: qsTr("勾选立即生效并保存：左边是「恢复」，右边是「启用」。")
+            text: qsTr("勾选立即生效并保存：左边是「恢复」，右边是「启用」；「测试执行」无视触发器和条件，立刻跑一次。")
         }
 
         Text {
@@ -98,6 +107,12 @@ Window {
                             QuickRuleBridge.setRule(modelData.uid, checked, !!modelData.revert)
                             root.reload()
                         }
+                    }
+                    Button {
+                        text: qsTr("测试执行")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("现在就跑一次这条自动化（不等触发器、不看条件）")
+                        onClicked: QuickRuleBridge.testRule(modelData.uid)
                     }
                 }
             }

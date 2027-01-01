@@ -430,6 +430,69 @@ class Plugin(CW2Plugin):
 
     # ── 快捷面板：快捷管理自动化 ────────────────────────────
 
+    def _settings_page_uri(self) -> str:
+        """本插件注册给主程序的设置页 URL（file:// 形式）；拿不到时按文件路径拼。"""
+        pid = getattr(self, "pid", None) or "com.kryon.automations"
+        try:
+            pages = getattr(self.api.ui, "pages", None) or []
+            for p in pages:
+                if isinstance(p, dict) and p.get("id") == pid and p.get("page"):
+                    return str(p.get("page"))
+        except Exception as e:                           # noqa: BLE001
+            logger.debug("[automations] 读已注册设置页失败: {}", e)
+        try:
+            return (Path(__file__).resolve().parent / "qml" / "settings.qml").as_uri()
+        except Exception:                                # noqa: BLE001
+            return ""
+
+    @Slot(result=bool)
+    def open_settings_page(self) -> bool:
+        """打开主程序设置窗口并直接导航到本插件的设置页。
+
+        主程序的设置窗口是 FluentWindow：导航视图的 navigationView.safePush(page)
+        就是点左侧导航项走的那条路（RinUI 的 NavigationItem 里也是这么调的）。
+        调不到就返回 False，由调用方提示，不影响主程序。
+        """
+        try:
+            app = getattr(self.api, "_app", None)
+            wm = getattr(app, "window_manager", None)
+            if wm is None:
+                logger.warning("[automations] 打开设置页失败：拿不到主程序窗口管理器")
+                return False
+            wm.open("settings")
+            window = wm.ensure("settings")
+            root = getattr(window, "root_window", None)
+            if root is None:
+                logger.warning("[automations] 打开设置页失败：设置窗口还没就绪")
+                return False
+            uri = self._settings_page_uri()
+            if not uri:
+                return False
+            nav = None
+            try:
+                nav = root.property("navigationView")
+            except Exception as e:                       # noqa: BLE001
+                logger.debug("[automations] 读 navigationView 失败: {}", e)
+            if nav is None:
+                logger.warning("[automations] 打开设置页失败：设置窗口里没有 navigationView")
+                return False
+            engine = getattr(window, "engine", None)
+            if engine is None:
+                return False
+            from PySide6.QtQml import QQmlExpression
+            expr = QQmlExpression(engine.rootContext(), nav,
+                                  "safePush(%s, false, false)" % json.dumps(uri))
+            expr.evaluate()
+            if expr.hasError():
+                logger.warning("[automations] 导航到插件设置页失败: {}",
+                               expr.error().toString())
+                return False
+            logger.info("[automations] 已导航到插件设置页: {}", uri)
+            return True
+        except Exception as e:                           # noqa: BLE001
+            logger.warning("[automations] 打开插件设置页失败: {}", e)
+            return False
+
     @Slot()
     def openQuickManager(self) -> None:
         """打开「快捷管理自动化」小窗（快捷面板条目触发）。"""

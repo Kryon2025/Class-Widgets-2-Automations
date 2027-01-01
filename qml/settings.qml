@@ -2317,6 +2317,10 @@ PluginPage {
             property var it: null
             property var buttons: []
             property bool loading: false
+            // 文本是原地改 buttons[i].text（不重建 Repeater，否则打字打一个字符就丢焦点）；
+            // rev 只用来让「超时后按哪个按钮」的下拉框刷新选项文字。
+            property int rev: 0
+            property int timeoutIdx: 0
 
             // 行动列表里的「第 N 步」标签（和行动排头的序号一致）
             function stepName(a) {
@@ -2355,9 +2359,9 @@ PluginPage {
                 it.p5 = buttons.length > 1 ? (buttons[1].text || "") : ""
                 it.p7 = buttons.length > 0 ? String(buttons[0].jump) : ""
                 it.p8 = buttons.length > 1 ? String(buttons[1].jump) : ""
-                it.p10 = String(timeoutCombo.currentIndex + 1)
+                it.p10 = String(timeoutIdx + 1)
                 // 旧的「超时视为确认」镜像：超时按第 1 个按钮 = on
-                it.p6 = timeoutCombo.currentIndex === 0 ? "on" : "off"
+                it.p6 = timeoutIdx === 0 ? "on" : "off"
             }
 
             function load(item) {
@@ -2393,11 +2397,12 @@ PluginPage {
                 toSpin.value = parseInt(item.p4)
                 var ti = parseInt(item.p10 || "0")
                 if (ti >= 1 && ti <= clean.length)
-                    timeoutCombo.currentIndex = ti - 1
+                    timeoutIdx = ti - 1
                 else {
                     var legacy = String(item.p6 || "").toLowerCase() === "on" ? 0 : Math.min(1, clean.length - 1)
-                    timeoutCombo.currentIndex = legacy
+                    timeoutIdx = legacy
                 }
+                rev++
                 loading = false
                 save()
             }
@@ -2414,8 +2419,9 @@ PluginPage {
                 var arr = buttons.slice()
                 arr.splice(i, 1)
                 buttons = arr
-                if (timeoutCombo.currentIndex >= buttons.length)
-                    timeoutCombo.currentIndex = Math.max(0, buttons.length - 1)
+                if (timeoutIdx >= buttons.length)
+                    timeoutIdx = Math.max(0, buttons.length - 1)
+                rev++
                 save()
             }
             function updateColor(i, key, value) {
@@ -2457,8 +2463,12 @@ PluginPage {
                 ComboBox {
                     id: timeoutCombo
                     Layout.preferredWidth: 180
-                    model: confirmRoot.buttons.map(function (b) { return b.text || "按钮" })
-                    onActivated: if (it) it.p10 = String(index + 1)
+                    model: { confirmRoot.rev; return confirmRoot.buttons.map(function (b) { return b.text || "按钮" }) }
+                    currentIndex: confirmRoot.timeoutIdx
+                    onActivated: {
+                        confirmRoot.timeoutIdx = index
+                        if (it) it.p10 = String(index + 1)
+                    }
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -2480,14 +2490,17 @@ PluginPage {
                     property int rowIndex: index
 
                     TextField {
+                        id: btnTextF
                         Layout.preferredWidth: 130
                         placeholderText: "按钮文字"
                         text: modelData.text
+                        // 原地改文字：不替换 buttons 数组、不重建这一行，否则每打一个字
+                        // Repeater 就重建 delegate、输入框丢焦点（只剩最后一次按键）。
                         onTextEdited: {
-                            var arr = confirmRoot.buttons.slice()
-                            var b = arr[btnRow.rowIndex]
-                            arr[btnRow.rowIndex] = { text: text, jump: b.jump, bg: b.bg, fg: b.fg }
-                            confirmRoot.buttons = arr
+                            var b = confirmRoot.buttons[btnRow.rowIndex]
+                            if (!b) return
+                            b.text = text
+                            confirmRoot.rev++
                             confirmRoot.save()
                         }
                     }
